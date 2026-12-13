@@ -47,6 +47,13 @@ public class BookingController {
         return paymentService.pay(id, request.outcome(), principal.getId());
     }
 
+    @PostMapping("/{id}/cancel")
+    public BookingResponse cancel(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AppUserPrincipal principal) {
+        return bookingService.cancel(id, principal.getId());
+    }
+
     @GetMapping("/my")
     public List<BookingResponse> myBookings(@AuthenticationPrincipal AppUserPrincipal principal) {
         return bookingService.listMine(principal.getId());

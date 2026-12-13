@@ -34,3 +34,5 @@ app:
     hold-minutes: ${BOOKING_HOLD_MINUTES:5}
     max-seats-per-booking: ${BOOKING_MAX_SEATS:6}
     cancellation-cutoff-minutes: ${BOOKING_CANCELLATION_CUTOFF_MINUTES:60}
+    expiry-scan-interval-ms: ${BOOKING_EXPIRY_SCAN_INTERVAL_MS:30000}
+    expiry-batch-size: ${BOOKING_EXPIRY_BATCH_SIZE:20}

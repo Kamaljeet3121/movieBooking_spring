@@ -26,6 +26,7 @@ import com.example.moviebooking.exception.BadRequestException;
 import com.example.moviebooking.exception.ConflictException;
 import com.example.moviebooking.repository.BookingItemRepository;
 import com.example.moviebooking.repository.BookingRepository;
+import com.example.moviebooking.repository.PaymentRepository;
 import com.example.moviebooking.repository.ShowSeatRepository;
 import com.example.moviebooking.repository.UserAccountRepository;
 import java.math.BigDecimal;
@@ -55,6 +56,8 @@ class BookingServiceTest {
     @Mock
     private UserAccountRepository userAccountRepository;
     @Mock
+    private PaymentRepository paymentRepository;
+    @Mock
     private ShowService showService;
 
     private BookingService bookingService;
@@ -65,7 +68,8 @@ class BookingServiceTest {
     @BeforeEach
     void setUp() {
         bookingService = new BookingService(bookingRepository, bookingItemRepository, showSeatRepository,
-                userAccountRepository, showService, Clock.fixed(NOW, ZoneOffset.UTC), 5, 6);
+                userAccountRepository, paymentRepository, showService,
+                Clock.fixed(NOW, ZoneOffset.UTC), 5, 6, 60);
 
         Movie movie = new Movie("Avatar", "d", "English", "Sci-Fi", 150, null);
         Theatre theatre = new Theatre("PVR", "Bengaluru", "x");

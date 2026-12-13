@@ -5,6 +5,8 @@ import com.example.moviebooking.dto.CreateBookingRequest;
 import com.example.moviebooking.entity.Booking;
 import com.example.moviebooking.entity.BookingItem;
 import com.example.moviebooking.entity.BookingStatus;
+import com.example.moviebooking.entity.Payment;
+import com.example.moviebooking.entity.PaymentStatus;
 import com.example.moviebooking.entity.Show;
 import com.example.moviebooking.entity.ShowSeat;
 import com.example.moviebooking.entity.ShowSeatStatus;
@@ -14,6 +16,7 @@ import com.example.moviebooking.exception.ConflictException;
 import com.example.moviebooking.exception.ResourceNotFoundException;
 import com.example.moviebooking.repository.BookingItemRepository;
 import com.example.moviebooking.repository.BookingRepository;
+import com.example.moviebooking.repository.PaymentRepository;
 import com.example.moviebooking.repository.ShowSeatRepository;
 import com.example.moviebooking.repository.UserAccountRepository;
 import java.math.BigDecimal;
@@ -40,27 +43,33 @@ public class BookingService {
     private final BookingItemRepository bookingItemRepository;
     private final ShowSeatRepository showSeatRepository;
     private final UserAccountRepository userAccountRepository;
+    private final PaymentRepository paymentRepository;
     private final ShowService showService;
     private final Clock clock;
     private final long holdMinutes;
     private final int maxSeats;
+    private final long cancellationCutoffMinutes;
 
     public BookingService(BookingRepository bookingRepository,
                           BookingItemRepository bookingItemRepository,
                           ShowSeatRepository showSeatRepository,
                           UserAccountRepository userAccountRepository,
+                          PaymentRepository paymentRepository,
                           ShowService showService,
                           Clock clock,
                           @Value("${app.booking.hold-minutes:5}") long holdMinutes,
-                          @Value("${app.booking.max-seats-per-booking:6}") int maxSeats) {
+                          @Value("${app.booking.max-seats-per-booking:6}") int maxSeats,
+                          @Value("${app.booking.cancellation-cutoff-minutes:60}") long cancellationCutoffMinutes) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
         this.showSeatRepository = showSeatRepository;
         this.userAccountRepository = userAccountRepository;
+        this.paymentRepository = paymentRepository;
         this.showService = showService;
         this.clock = clock;
         this.holdMinutes = holdMinutes;
         this.maxSeats = maxSeats;
+        this.cancellationCutoffMinutes = cancellationCutoffMinutes;
     }
 
     @Transactional
@@ -124,6 +133,66 @@ public class BookingService {
 
         log.info("Created PENDING booking {} holding {} seat(s) for show {}",
                 booking.getReference(), showSeats.size(), show.getId());
+
+        return BookingResponse.from(booking, items);
+    }
+
+    /**
+     * Cancels a booking. Confirmed bookings are refunded (simulation) and may
+     * only be cancelled before the cutoff. Repeated calls return the cancelled
+     * booking instead of failing.
+     */
+    @Transactional
+    public BookingResponse cancel(Long bookingId, Long userId) {
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id " + bookingId));
+        if (!booking.getUser().getId().equals(userId)) {
+            throw new ResourceNotFoundException("Booking not found with id " + bookingId);
+        }
+
+        List<BookingItem> items = bookingItemRepository.findByBookingId(bookingId);
+        if (booking.getStatus() == BookingStatus.CANCELLED) {
+            return BookingResponse.from(booking, items);
+        }
+        if (booking.getStatus() != BookingStatus.PENDING
+                && booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new ConflictException("Booking " + booking.getReference()
+                    + " is " + booking.getStatus() + " and cannot be cancelled");
+        }
+
+        Instant now = clock.instant();
+        if (booking.getStatus() == BookingStatus.CONFIRMED) {
+            Instant cutoff = booking.getShow().getStartTime().minus(Duration.ofMinutes(cancellationCutoffMinutes));
+            if (now.isAfter(cutoff)) {
+                throw new ConflictException("Cancellation is only allowed at least "
+                        + cancellationCutoffMinutes + " minutes before showtime");
+            }
+        }
+
+        List<Long> seatIds = items.stream()
+                .map(item -> item.getShowSeat().getId())
+                .sorted()
+                .toList();
+        List<ShowSeat> showSeats = showSeatRepository.findAllByIdForUpdate(seatIds);
+        for (ShowSeat showSeat : showSeats) {
+            if (bookingId.equals(showSeat.getBookingId())) {
+                showSeat.release();
+            }
+        }
+        showSeatRepository.saveAll(showSeats);
+
+        if (booking.getStatus() == BookingStatus.CONFIRMED) {
+            paymentRepository.findByBookingId(bookingId).ifPresent(payment -> {
+                if (payment.getStatus() == PaymentStatus.SUCCESS) {
+                    payment.setStatus(PaymentStatus.REFUNDED);
+                    paymentRepository.save(payment);
+                }
+            });
+        }
+
+        booking.setStatus(BookingStatus.CANCELLED);
+        bookingRepository.save(booking);
+        log.info("Booking {} cancelled; {} seat(s) released", booking.getReference(), showSeats.size());
 
         return BookingResponse.from(booking, items);
     }
