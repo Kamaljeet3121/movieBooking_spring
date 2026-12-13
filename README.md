@@ -209,9 +209,19 @@ curl -s -X POST http://localhost:8080/api/bookings/101/cancel -H "Authorization:
 ```
 
 Latest local run: `./mvnw test` → **65 tests, 0 failures, 0 errors**.
-`./mvnw verify` adds 4 MySQL integration tests; they are skipped automatically
-when Docker is not available. No coverage, latency or throughput claims are
-made.
+`./mvnw verify` adds 4 MySQL integration tests (all passed locally against
+MySQL 8 in Docker). They are skipped automatically when Docker is not
+available. No coverage, latency or throughput claims are made.
+
+If you use Docker Desktop on macOS and Testcontainers cannot find Docker, run
+the tests with the Docker socket path:
+
+```bash
+DOCKER_HOST=unix://$HOME/.docker/run/docker.sock ./mvnw verify
+```
+
+Testcontainers 1.21.4 or newer is required because Docker Engine 29 rejects
+the older default API version.
 
 The integration tests cover:
 
