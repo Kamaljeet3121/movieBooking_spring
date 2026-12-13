@@ -11,8 +11,10 @@ import com.example.moviebooking.dto.MovieRequest;
 import com.example.moviebooking.dto.MovieResponse;
 import com.example.moviebooking.dto.PageResponse;
 import com.example.moviebooking.entity.Movie;
+import com.example.moviebooking.exception.ConflictException;
 import com.example.moviebooking.exception.ResourceNotFoundException;
 import com.example.moviebooking.repository.MovieRepository;
+import com.example.moviebooking.repository.ShowRepository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -29,6 +31,9 @@ class MovieServiceTest {
 
     @Mock
     private MovieRepository movieRepository;
+
+    @Mock
+    private ShowRepository showRepository;
 
     @InjectMocks
     private MovieService movieService;
@@ -75,6 +80,16 @@ class MovieServiceTest {
         movieService.delete(1L);
 
         verify(movieRepository).delete(movie);
+    }
+
+    @Test
+    void deleteRejectsMovieWithShows() {
+        Movie movie = new Movie("Avatar", "d", "English", "Sci-Fi", 162, null);
+        when(movieRepository.findById(1L)).thenReturn(Optional.of(movie));
+        when(showRepository.existsByMovieId(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> movieService.delete(1L)).isInstanceOf(ConflictException.class);
+        verify(movieRepository, never()).delete(any());
     }
 
     @Test

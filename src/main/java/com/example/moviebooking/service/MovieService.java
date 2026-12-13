@@ -4,8 +4,10 @@ import com.example.moviebooking.dto.MovieRequest;
 import com.example.moviebooking.dto.MovieResponse;
 import com.example.moviebooking.dto.PageResponse;
 import com.example.moviebooking.entity.Movie;
+import com.example.moviebooking.exception.ConflictException;
 import com.example.moviebooking.exception.ResourceNotFoundException;
 import com.example.moviebooking.repository.MovieRepository;
+import com.example.moviebooking.repository.ShowRepository;
 import java.time.Instant;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -23,9 +25,11 @@ public class MovieService {
     private static final int MAX_PAGE_SIZE = 50;
 
     private final MovieRepository movieRepository;
+    private final ShowRepository showRepository;
 
-    public MovieService(MovieRepository movieRepository) {
+    public MovieService(MovieRepository movieRepository, ShowRepository showRepository) {
         this.movieRepository = movieRepository;
+        this.showRepository = showRepository;
     }
 
     @Transactional(readOnly = true)
@@ -75,6 +79,9 @@ public class MovieService {
     @Transactional
     public void delete(Long id) {
         Movie movie = findMovie(id);
+        if (showRepository.existsByMovieId(id)) {
+            throw new ConflictException("Movie " + id + " has scheduled shows and cannot be deleted");
+        }
         movieRepository.delete(movie);
     }
 
