@@ -128,6 +128,21 @@ public class BookingService {
         return BookingResponse.from(booking, items);
     }
 
+    @Transactional(readOnly = true)
+    public BookingResponse getOwned(Long bookingId, Long userId) {
+        Booking booking = bookingRepository.findByIdAndUserId(bookingId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id " + bookingId));
+        return BookingResponse.from(booking, bookingItemRepository.findByBookingId(bookingId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<BookingResponse> listMine(Long userId) {
+        return bookingRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .map(booking -> BookingResponse.from(
+                        booking, bookingItemRepository.findByBookingId(booking.getId())))
+                .toList();
+    }
+
     private String generateReference() {
         return "BKG-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
     }
